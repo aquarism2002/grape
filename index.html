@@ -244,7 +244,9 @@ const DEFAULT_CFG = {
   todayRef: '마가복음 5장 36절',
   // 1월 1일 ~ 31일, 하루에 포도알 하나
   verses: Array.from({ length: 31 }, (_, i) => `1월 ${i + 1}일`),
-  email: '', hook: ''
+  email: '',
+  // 진행 상황을 모으는 구글 시트(Apps Script 웹 앱) 주소
+  hook: 'https://script.google.com/macros/s/AKfycbxugREfNofUvO2HRO8BrOB8Yrl2nxpQQx881AhIGbQUEldHOjbkarjL9r327uIBBuGj/exec'
 };
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -263,6 +265,8 @@ if (cfg.verses.length === 10 && cfg.verses[0] === '요한복음 3:16') cfg.verse
 if (/vimeo\.com\/876213205/.test(cfg.yt)) cfg.yt = DEFAULT_CFG.yt;
 // 예전에 저장된 설정에 영상·말씀이 비어 있으면 기본값으로 채움
 if (!cfg.yt && !cfg.today && !cfg.todayRef) Object.assign(cfg, { yt: DEFAULT_CFG.yt, today: DEFAULT_CFG.today, todayRef: DEFAULT_CFG.todayRef });
+// 예전에 웹훅 없이 저장된 기기도 구글 시트로 보내도록 기본 주소를 채움
+if (!cfg.hook) cfg.hook = DEFAULT_CFG.hook;
 save('grape.cfg', cfg);   // 선생님 현황 페이지(admin.html)가 같은 설정을 읽음
 let all = load('grape.progress', {});   // { 이름: { stickers: {번호: 이모지}, sentAt } }
 let sticker = STICKERS[0];

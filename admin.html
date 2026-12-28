@@ -118,7 +118,9 @@
 <script>
 const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const HOOK = 'https://script.google.com/macros/s/AKfycbxugREfNofUvO2HRO8BrOB8Yrl2nxpQQx881AhIGbQUEldHOjbkarjL9r327uIBBuGj/exec';
 const cfg = { title: '말씀 암송 포도송이', verses: [], hook: '', ...load('grape.cfg', {}) };
+if (!cfg.hook) cfg.hook = HOOK;   // 아이 화면을 연 적 없는 기기에서도 구글 시트를 읽음
 let rows = [];
 
 $('title').textContent = '📊 ' + cfg.title + ' — 진행 현황';
