@@ -53,6 +53,7 @@
   .badge.going { background: var(--grape-pale); color: var(--grape-dark); }
   .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
   .small { color: var(--muted); font-size: 13px; }
+  button.del { padding: 4px 12px; font-size: 13px; color: #b3402a; }
 
   /* 핸드폰: 표 대신 어린이별 카드 */
   @media (max-width: 640px) {
@@ -76,6 +77,8 @@
     td:nth-child(1) { font-size: 18px; font-weight: 600; }
     td:nth-child(2), td:nth-child(5) { text-align: right; }
     td:nth-child(3) { grid-column: 1 / -1; }
+    td:nth-child(6) { grid-column: 1 / -1; text-align: right; }
+    td:nth-child(6):empty { display: none; }
     .dots { max-width: none; }
   }
 </style>
@@ -108,7 +111,7 @@
 
   <div class="table-wrap">
     <table>
-      <thead><tr><th>이름</th><th>진행</th><th>포도알</th><th>상태</th><th>최근 변경</th></tr></thead>
+      <thead><tr><th>이름</th><th>진행</th><th>포도알</th><th>상태 · 최근 전송</th><th>최근 변경</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div class="empty" id="empty" hidden>아직 기록이 없어요.</div>
@@ -121,7 +124,7 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const HOOK = 'https://script.google.com/macros/s/AKfycbxugREfNofUvO2HRO8BrOB8Yrl2nxpQQx881AhIGbQUEldHOjbkarjL9r327uIBBuGj/exec';
 const cfg = { title: '말씀 암송 포도송이', verses: [], hook: '', ...load('grape.cfg', {}) };
 if (!cfg.hook) cfg.hook = HOOK;   // 아이 화면을 연 적 없는 기기에서도 구글 시트를 읽음
-let rows = [];
+let rows = [], fromSheet = false;   // fromSheet: 지금 보이는 목록이 구글 시트에서 온 것인지
 
 $('title').textContent = '📊 ' + cfg.title + ' — 진행 현황';
 
@@ -156,21 +159,21 @@ async function refresh() {
   if (cfg.hook) {
     src.textContent = '구글 시트에서 불러오는 중…';
     try {
-      rows = await serverRows();
+      rows = await serverRows(); fromSheet = true;
       src.textContent = `구글 시트에 모인 전체 기기의 기록입니다 · ${new Date().toLocaleTimeString('ko-KR')} 기준`;
     } catch (e) {
-      rows = localRows(); src.className = 'source err';
+      rows = localRows(); fromSheet = false; src.className = 'source err';
       src.textContent = `구글 시트를 불러오지 못해 이 기기의 기록만 보여 드려요 (${e.message})`;
     }
   } else {
-    rows = localRows();
+    rows = localRows(); fromSheet = false;
     src.textContent = '이 기기(브라우저)에 저장된 기록만 보입니다. 다른 기기의 기록까지 모으려면 아이 화면 ⚙️ 설정에 웹훅 주소를 넣어 주세요.';
   }
   render();
 }
 
 const fmt = s => { const d = new Date(s); return s && !isNaN(d) ? d.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : (s || '—'); };
-const status = r => r.count >= r.total ? (r.sentAt ? ['done', '완료 · 전송함'] : ['wait', '완료 · 미전송']) : ['going', '진행 중'];
+const status = r => r.count >= r.total ? ['done', '완료'] : ['going', '진행 중'];
 
 function render() {
   const total = rows.length, done = rows.filter(r => r.count >= r.total).length;
@@ -201,10 +204,29 @@ function render() {
     b.className = 'badge ' + cls; b.textContent = label; st.append(b);
     if (r.sentAt) { const t = document.createElement('div'); t.className = 'small'; t.textContent = fmt(r.sentAt); st.append(t); }
     const up = document.createElement('td'); up.className = 'num small'; up.textContent = fmt(r.updatedAt);
-    tr.append(name, num, dotsTd, st, up); body.append(tr);
+    const del = document.createElement('td');
+    if (fromSheet) {
+      const db = document.createElement('button'); db.className = 'del'; db.textContent = '삭제';
+      db.setAttribute('aria-label', r.name + ' 기록 삭제');
+      db.onclick = () => removeRow(r);
+      del.append(db);
+    }
+    tr.append(name, num, dotsTd, st, up, del); body.append(tr);
   }
   $('empty').hidden = list.length > 0;
   $('empty').textContent = rows.length ? '조건에 맞는 어린이가 없어요.' : '아직 기록이 없어요.';
+}
+
+// 구글 시트에서 한 아이의 기록을 지움
+async function removeRow(r) {
+  if (!confirm(`${r.name} 어린이의 기록을 지울까요? 되돌릴 수 없어요.`)) return;
+  try {
+    const res = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ action: 'delete', key: sessionStorage.getItem('grape.adminKey'), who: r.name, title: r.title }) });
+    const d = await res.json();
+    if (!d.ok || !d.deleted) throw new Error(d.error || '지우지 못했어요');
+  } catch (e) { alert('지우지 못했어요: ' + e.message); }
+  refresh();
 }
 
 $('csv').onclick = () => {

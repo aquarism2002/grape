@@ -140,6 +140,8 @@
   @media (hover: hover) { .grape:hover { transform: scale(1.07); } }
   .grape:active { transform: scale(.92); }
   .grape.on { background: #ffe9a8; box-shadow: inset 0 0 0 2px #f2c94c; font-size: calc(var(--g) * 0.62); }
+  /* 아직 선생님께 보내지 않은 스티커: 주황 점선 테두리 */
+  .grape.on.new { background: #fff6d8; box-shadow: none; outline: 3px dashed var(--accent); outline-offset: -3px; }
   .grape.pop { animation: pop .45s cubic-bezier(.3,1.8,.5,1); }
   @keyframes pop { from { transform: scale(.2) rotate(-25deg); } to { transform: none; } }
 
@@ -300,7 +302,7 @@ const nameEl = $('name');
 let myName = (localStorage.getItem('grape.name') || '').trim();   // 로그인한 아이 이름
 let syncing = false;                                              // 시트에서 기록을 불러오는 중
 const me = () => myName;
-const mine = () => (all[me()] ??= { stickers: {} });
+const mine = () => { const m = (all[me()] ??= { stickers: {} }); m.sent ??= {}; return m; };   // sent: 선생님께 보낸 스티커(잠김)
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -418,53 +420,57 @@ function renderBunch(popIdx) {
   if (n === 31) bunch.insertAdjacentHTML('beforeend',
     '<span class="bee" aria-hidden="true" style="left:6%;top:68%">🐝</span>' +
     '<span class="bee" aria-hidden="true" style="left:30%;top:86%;transform:scale(.7) scaleX(-1)">🐝</span>');
+  const sent = me() ? mine().sent : {};
   pts.forEach(([x, y], idx) => {
-    const b = document.createElement('button'), on = st[idx];
-    b.className = 'grape' + (on ? ' on' : '') + (idx === popIdx ? ' pop' : '');
+    const b = document.createElement('button'), on = st[idx], isNew = on && !sent[idx];
+    b.className = 'grape' + (on ? ' on' : '') + (isNew ? ' new' : '') + (idx === popIdx ? ' pop' : '');
     b.textContent = on || (idx + 1);
     b.style.left = (x - RW) / W * 100 + '%'; b.style.top = (y - RW) / H * 100 + '%';
-    b.setAttribute('aria-label', splitVerse(cfg.verses[idx]).ref + (on ? ' (스티커 붙임)' : ''));
+    b.setAttribute('aria-label', splitVerse(cfg.verses[idx]).ref + (on ? (isNew ? ' (스티커 붙임, 아직 안 보냄)' : ' (스티커 보냄)') : ''));
     b.onclick = () => onGrape(idx);
     bunch.append(b);
   });
-  const count = Object.keys(st).filter(k => k < n).length, done = n > 0 && count === n;
+  const keys = Object.keys(st).filter(k => k < n);
+  const count = keys.length, fresh = keys.filter(k => !sent[k]).length, done = n > 0 && count === n;
   $('nameText').textContent = me();
   $('progressText').textContent = me() ? `${me()} 어린이 · 포도알 ${count} / ${n}개` : '이름을 먼저 써 주세요';
   $('panelTitle').textContent = me() ? `${me()}의 포도송이` : '포도송이';
-  $('doneBanner').hidden = !done;
-  $('send').disabled = !done;
+  $('doneBanner').hidden = !(done && fresh === 0);
+  // 새로 붙인 스티커가 하나라도 있으면 바로 보낼 수 있음
+  $('send').disabled = fresh === 0;
+  $('send').textContent = fresh ? `📮 선생님께 보내기 (${fresh}개)` : '📮 선생님께 보내기';
   const sentAt = me() && mine().sentAt;
-  $('sendHint').textContent = sentAt ? `✅ ${sentAt}에 보냈어요` : done ? '' : '포도알을 다 채우면 보낼 수 있어요';
+  $('sendHint').textContent = fresh ? '보낸 스티커는 뗄 수 없어요' : sentAt ? `✅ ${sentAt}에 보냈어요` : '스티커를 붙이면 보낼 수 있어요';
 }
 
-// 웹훅이 있으면 스티커가 바뀔 때마다 현재 진행 상황을 서버(구글 시트)에 올림
-function push() {
-  if (!cfg.hook || !me()) return Promise.resolve();
+// 선생님께 보내기: 지금까지 붙인 스티커 전체를 구글 시트에 올림 (그 아이의 줄을 덮어씀)
+async function push() {
   const m = mine(), n = cfg.verses.length;
-  return fetch(cfg.hook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
+  const res = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain' },
     body: JSON.stringify({ action: 'save', name: me(), title: cfg.title, total: n,
       count: Object.keys(m.stickers).filter(k => k < n).length, stickers: m.stickers,
-      sentAt: m.sentAt || '', updatedAt: m.updatedAt || new Date().toISOString() }) });
+      sentAt: m.sentAt || '', updatedAt: new Date().toISOString() }) });
+  const d = await res.json();
+  if (!d.ok) throw new Error(d.error || 'save failed');
 }
+// 붙이거나 뗀 것은 이 기기에만 저장 — 선생님께는 '보내기'를 눌러야 감
 function touch() {
   mine().updatedAt = new Date().toISOString();
   save('grape.progress', all);
-  push().catch(() => {});
 }
 
 function onGrape(idx) {
   if (!me()) { askName(); return; }
   if (syncing) { toast('잠깐만요, 스티커를 불러오고 있어요'); return; }
-  if (mine().stickers[idx]) {
-    if (confirm(splitVerse(cfg.verses[idx]).ref + ' 스티커를 뗄까요?')) { delete mine().stickers[idx]; touch(); renderBunch(); }
+  const m = mine();
+  if (m.stickers[idx]) {
+    if (m.sent[idx]) { toast('선생님께 보낸 스티커는 뗄 수 없어요 🔒'); return; }
+    delete m.stickers[idx]; touch(); renderBunch();   // 아직 안 보낸 스티커는 다시 누르면 떼어짐
     return;
   }
-  // 포도알을 누르면 바로 스티커를 붙임
-  mine().stickers[idx] = sticker;
-  delete mine().sentAt;
+  m.stickers[idx] = sticker;
   touch();
   renderBunch(idx);
-  if (!$('send').disabled) celebrate();
 }
 
 function celebrate() {
@@ -480,25 +486,29 @@ function celebrate() {
 }
 
 $('send').onclick = async () => {
-  const now = new Date().toLocaleString('ko-KR');
-  const data = { name: me(), title: cfg.title, count: cfg.verses.length, completedAt: now,
-                 verses: cfg.verses.map(v => splitVerse(v).ref) };
+  const m = mine(), n = cfg.verses.length, now = new Date().toLocaleString('ko-KR');
+  const count = Object.keys(m.stickers).filter(k => k < n).length;
   if (cfg.hook) {
-    mine().sentAt = now;
+    const prev = m.sentAt;
+    m.sentAt = now;
+    $('send').disabled = true; $('sendHint').textContent = '보내는 중…';
     try { await push(); }
-    catch { delete mine().sentAt; toast('보내지 못했어요. 인터넷을 확인해 주세요'); return; }
+    catch { m.sentAt = prev; renderBunch(); toast('보내지 못했어요. 인터넷을 확인해 주세요'); return; }
     toast('선생님께 보냈어요! 📮');
   } else if (cfg.email) {
-    const subject = `[말씀 암송 완료] ${data.name}`;
-    const body = `${data.name} 어린이가 "${cfg.title}" 포도알 ${data.count}개를 모두 채웠습니다.\n완료: ${now}\n\n` +
-                 data.verses.map((v, i) => `${i + 1}. ${v}`).join('\n');
+    const subject = `[말씀 암송] ${me()} ${count}/${n}`;
+    const body = `${me()} 어린이가 "${cfg.title}" 포도알 ${n}개 중 ${count}개에 스티커를 붙였습니다.\n보낸 시각: ${now}\n\n` +
+                 Object.keys(m.stickers).filter(k => k < n).map(k => splitVerse(cfg.verses[k]).ref).join('\n');
     location.href = `mailto:${encodeURIComponent(cfg.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     toast('메일 창이 열리면 보내기를 눌러 주세요 📮');
   } else {
     toast('선생님 설정에 이메일이나 웹훅 주소가 필요해요');
     return;
   }
-  mine().sentAt = now; save('grape.progress', all); renderBunch();
+  // 보낸 스티커는 잠금
+  m.sent = { ...m.stickers }; m.sentAt = now;
+  save('grape.progress', all); renderBunch();
+  if (count === n) celebrate();
 };
 
 // 스티커 고르기
@@ -516,7 +526,7 @@ function askName() {
   $('login').hidden = false; nameEl.focus();
 }
 
-// 구글 시트에서 이 아이의 기록을 불러와, 더 최근 것이면 이 기기에 반영 (다른 기기에서 붙인 스티커 이어 보기)
+// 구글 시트에서 이 아이가 보낸 스티커를 불러옴 (다른 기기·브라우저에서도 이어 보기)
 async function pull() {
   if (!cfg.hook || !me()) return;
   const who = me();
@@ -528,13 +538,13 @@ async function pull() {
     clearTimeout(timer);
     const d = await res.json();
     if (!d.ok || who !== me()) return;
-    const local = all[who];
-    const hasLocal = local && Object.keys(local.stickers).length > 0;
-    if (d.found && (!hasLocal || !local.updatedAt || d.updatedAt > local.updatedAt)) {
-      all[who] = { stickers: d.stickers || {}, sentAt: d.sentAt || undefined, updatedAt: d.updatedAt };
+    if (d.found) {
+      const m = mine(), fromSheet = d.stickers || {};
+      const unsent = Object.fromEntries(Object.entries(m.stickers).filter(([k]) => !m.sent[k] && !fromSheet[k]));
+      m.sent = { ...fromSheet };
+      m.stickers = { ...fromSheet, ...unsent };
+      if (d.sentAt) m.sentAt = d.sentAt;
       save('grape.progress', all);
-    } else if (hasLocal) {
-      push().catch(() => {});   // 이 기기의 기록이 더 최근이면 시트를 맞춤
     }
   } catch { /* 인터넷이 안 되면 이 기기의 기록으로 계속 */ }
   finally { syncing = false; if (who === me()) renderBunch(); }
