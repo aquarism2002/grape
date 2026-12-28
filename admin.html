@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>말씀 암송 진행 현황</title>
+<style>
+  :root {
+    --bg: #fbf6ea; --card: #fffdf7; --ink: #3a2d4a; --muted: #8a7d99;
+    --grape: #7b3fb0; --grape-dark: #56267f; --grape-pale: #ece0f7;
+    --leaf: #5fa64a; --line: #e8dfcd; --accent: #f2994a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.5;
+    font-family: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border-radius: 999px; padding: 8px 16px; border: 2px solid var(--line); background: #fff; }
+  button.primary { background: var(--grape); border-color: var(--grape); color: #fff; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 14px 24px; background: var(--card); border-bottom: 2px solid var(--line);
+  }
+  header h1 { font-size: 22px; margin: 0; flex: 1; min-width: 200px; }
+  header a { color: var(--grape); }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px; }
+  .source { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  .source.err { color: #b3402a; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .tile { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 14px 18px; }
+  .tile .k { color: var(--muted); font-size: 14px; }
+  .tile .v { font-size: 30px; font-variant-numeric: tabular-nums; }
+  .tools { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .tools input[type="search"] { padding: 8px 14px; border: 2px solid var(--line); border-radius: 999px; background: #fff; width: 200px; }
+  .tools label { color: var(--muted); font-size: 14px; display: flex; gap: 6px; align-items: center; }
+  .table-wrap { background: var(--card); border: 2px solid var(--line); border-radius: 16px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dots { display: flex; flex-wrap: wrap; gap: 3px; max-width: 320px; }
+  .dot {
+    width: 22px; height: 22px; border-radius: 50%; display: grid; place-content: center; font-size: 12px;
+    background: var(--grape-pale); border: 1.5px dashed #b99ad6;
+  }
+  .dot.on { background: var(--grape); border: 0; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+  .badge.done { background: #e2f2dc; color: #2f6a20; }
+  .badge.wait { background: #fff3d6; color: #8a5a00; }
+  .badge.going { background: var(--grape-pale); color: var(--grape-dark); }
+  .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+  .small { color: var(--muted); font-size: 13px; }
+
+  /* 핸드폰: 표 대신 어린이별 카드 */
+  @media (max-width: 640px) {
+    header { padding: 12px 14px; }
+    header h1 { font-size: 19px; min-width: 0; flex-basis: 100%; }
+    main { padding: 14px; }
+    button { min-height: 44px; }
+    .tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tile { padding: 10px 14px; }
+    .tile .v { font-size: 24px; }
+    .tools input[type="search"] { width: 100%; font-size: 16px; }
+    .tools > span { display: none; }
+    .table-wrap { background: none; border: 0; overflow: visible; }
+    table, tbody { display: block; min-width: 0; }
+    thead { display: none; }
+    tr {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center;
+      background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px;
+    }
+    td, th { padding: 0; border: 0; }
+    td:nth-child(1) { font-size: 18px; font-weight: 600; }
+    td:nth-child(2), td:nth-child(5) { text-align: right; }
+    td:nth-child(3) { grid-column: 1 / -1; }
+    .dots { max-width: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="title">📊 말씀 암송 진행 현황</h1>
+  <a href="index.html">← 아이 화면으로</a>
+  <button id="refresh" class="primary">새로고침</button>
+</header>
+
+<main>
+  <p class="source" id="source"></p>
+
+  <div class="tiles">
+    <div class="tile"><div class="k">참여 어린이</div><div class="v" id="tKids">0</div></div>
+    <div class="tile"><div class="k">다 채운 어린이</div><div class="v" id="tDone">0</div></div>
+    <div class="tile"><div class="k">평균 진행률</div><div class="v" id="tAvg">0%</div></div>
+    <div class="tile"><div class="k">붙인 스티커</div><div class="v" id="tStickers">0</div></div>
+  </div>
+
+  <div class="tools">
+    <input id="q" type="search" placeholder="이름 찾기" aria-label="이름 찾기">
+    <label><input type="checkbox" id="onlyOpen"> 아직 못 채운 어린이만</label>
+    <span style="flex:1"></span>
+    <button id="keyBtn" hidden>관리자 키 바꾸기</button>
+    <button id="csv">CSV 내려받기</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>이름</th><th>진행</th><th>포도알</th><th>상태</th><th>최근 변경</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>아직 기록이 없어요.</div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const cfg = { title: '말씀 암송 포도송이', verses: [], hook: '', ...load('grape.cfg', {}) };
+let rows = [];
+
+$('title').textContent = '📊 ' + cfg.title + ' — 진행 현황';
+
+// 이 기기 브라우저에 저장된 기록
+function localRows() {
+  const all = load('grape.progress', {}), n = cfg.verses.length || 31;
+  return Object.entries(all).map(([name, p]) => ({
+    name, title: cfg.title, total: n, stickers: p.stickers || {},
+    count: Object.keys(p.stickers || {}).filter(k => k < n).length,
+    sentAt: p.sentAt || '', updatedAt: p.updatedAt || ''
+  }));
+}
+
+// 구글 시트(웹훅)에 모인 모든 기기의 기록
+async function serverRows() {
+  let key = sessionStorage.getItem('grape.adminKey');
+  if (!key) {
+    key = prompt('관리자 키를 입력해 주세요 (Apps Script의 ADMIN_KEY)');
+    if (!key) throw new Error('관리자 키가 필요해요');
+  }
+  const res = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ action: 'list', key }) });
+  const data = await res.json();
+  if (!data.ok) { sessionStorage.removeItem('grape.adminKey'); throw new Error(data.error || '불러오지 못했어요'); }
+  sessionStorage.setItem('grape.adminKey', key);
+  return data.rows;
+}
+
+async function refresh() {
+  const src = $('source'); src.className = 'source';
+  $('keyBtn').hidden = !cfg.hook;
+  if (cfg.hook) {
+    src.textContent = '구글 시트에서 불러오는 중…';
+    try {
+      rows = await serverRows();
+      src.textContent = `구글 시트에 모인 전체 기기의 기록입니다 · ${new Date().toLocaleTimeString('ko-KR')} 기준`;
+    } catch (e) {
+      rows = localRows(); src.className = 'source err';
+      src.textContent = `구글 시트를 불러오지 못해 이 기기의 기록만 보여 드려요 (${e.message})`;
+    }
+  } else {
+    rows = localRows();
+    src.textContent = '이 기기(브라우저)에 저장된 기록만 보입니다. 다른 기기의 기록까지 모으려면 아이 화면 ⚙️ 설정에 웹훅 주소를 넣어 주세요.';
+  }
+  render();
+}
+
+const fmt = s => { const d = new Date(s); return s && !isNaN(d) ? d.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : (s || '—'); };
+const status = r => r.count >= r.total ? (r.sentAt ? ['done', '완료 · 전송함'] : ['wait', '완료 · 미전송']) : ['going', '진행 중'];
+
+function render() {
+  const total = rows.length, done = rows.filter(r => r.count >= r.total).length;
+  $('tKids').textContent = total;
+  $('tDone').textContent = done;
+  $('tAvg').textContent = total ? Math.round(rows.reduce((s, r) => s + r.count / (r.total || 1), 0) / total * 100) + '%' : '0%';
+  $('tStickers').textContent = rows.reduce((s, r) => s + r.count, 0);
+
+  const q = $('q').value.trim(), onlyOpen = $('onlyOpen').checked;
+  const list = rows.filter(r => r.name.includes(q) && (!onlyOpen || r.count < r.total))
+                   .sort((a, b) => b.count / b.total - a.count / a.total || a.name.localeCompare(b.name, 'ko'));
+  const multiTitle = new Set(rows.map(r => r.title)).size > 1;
+  const body = $('rows'); body.textContent = '';
+  for (const r of list) {
+    const tr = document.createElement('tr');
+    const name = document.createElement('td'); name.textContent = r.name;
+    if (multiTitle) { const t = document.createElement('div'); t.className = 'small'; t.textContent = r.title; name.append(t); }
+    const num = document.createElement('td'); num.className = 'num'; num.textContent = `${r.count} / ${r.total}`;
+    const dotsTd = document.createElement('td'), dots = document.createElement('div'); dots.className = 'dots';
+    for (let i = 0; i < r.total; i++) {
+      const d = document.createElement('span'), s = r.stickers[i];
+      d.className = 'dot' + (s ? ' on' : ''); d.textContent = s || '';
+      d.title = (i + 1) + '. ' + (cfg.verses[i] || '').split('|')[0].trim();
+      dots.append(d);
+    }
+    dotsTd.append(dots);
+    const st = document.createElement('td'), b = document.createElement('span'), [cls, label] = status(r);
+    b.className = 'badge ' + cls; b.textContent = label; st.append(b);
+    if (r.sentAt) { const t = document.createElement('div'); t.className = 'small'; t.textContent = fmt(r.sentAt); st.append(t); }
+    const up = document.createElement('td'); up.className = 'num small'; up.textContent = fmt(r.updatedAt);
+    tr.append(name, num, dotsTd, st, up); body.append(tr);
+  }
+  $('empty').hidden = list.length > 0;
+  $('empty').textContent = rows.length ? '조건에 맞는 어린이가 없어요.' : '아직 기록이 없어요.';
+}
+
+$('csv').onclick = () => {
+  const esc = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const lines = [['이름', '제목', '붙인 개수', '전체', '상태', '전송 시각', '최근 변경']]
+    .concat(rows.map(r => [r.name, r.title, r.count, r.total, status(r)[1], r.sentAt, fmt(r.updatedAt)]));
+  const blob = new Blob(['\ufeff' + lines.map(l => l.map(esc).join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '말씀암송_진행현황.csv'; a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('keyBtn').onclick = () => { sessionStorage.removeItem('grape.adminKey'); refresh(); };
+$('refresh').onclick = refresh;
+$('q').oninput = render;
+$('onlyOpen').onchange = render;
+refresh();
+</script>
+</body>
+</html>
