@@ -113,9 +113,9 @@
   }
   aside::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 8px auto 0; flex: none; }
   body.open aside { transform: translate(-50%, 0); visibility: visible; }
-  .panel-head { display: flex; align-items: center; padding: 4px 12px 8px 18px; }
+  .panel-head { display: flex; align-items: center; justify-content: flex-end; padding: 0 12px 6px; }
   .panel-head h2 { margin: 0; font-size: 20px; flex: 1; font-weight: normal; }
-  .panel-head .btn-ghost { width: 46px; height: 46px; padding: 0; }
+  .panel-head .btn-ghost { width: 44px; height: 44px; padding: 0; }
   .panel-body {
     flex: 1; overflow-y: auto; padding: 12px 12px 12px; text-align: center; overscroll-behavior: contain;
     background: var(--card);
@@ -220,7 +220,6 @@
 
 <aside aria-label="스티커판">
   <div class="panel-head">
-    <h2 id="panelTitle">포도송이</h2>
     <button class="btn-ghost" id="closePanel" aria-label="스티커판 닫기">✕</button>
   </div>
   <!-- 스티커 고르는 줄은 스크롤되지 않고 위에 고정 -->
@@ -412,7 +411,6 @@ function renderBunch(popIdx) {
   const count = keys.length, fresh = keys.filter(k => !sent[k]).length, done = n > 0 && count === n;
   $('nameText').textContent = me();
   $('progressText').textContent = me() ? `${me()} 어린이 · 포도알 ${count} / ${n}개` : '이름을 먼저 써 주세요';
-  $('panelTitle').textContent = me() ? `${me()}의 포도송이` : '포도송이';
   $('doneBanner').hidden = !(done && fresh === 0);
   // 새로 붙인 스티커가 하나라도 있으면 바로 보낼 수 있음
   $('send').disabled = fresh === 0;
