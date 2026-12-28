@@ -54,6 +54,22 @@
   .badge.going { background: var(--grape-pale); color: var(--grape-dark); }
   .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
   .small { color: var(--muted); font-size: 13px; }
+  dialog {
+    border: 0; border-radius: 14px; padding: 20px; width: min(92vw, 480px); max-height: 90dvh; overflow-y: auto;
+    background: var(--card); color: var(--ink); box-shadow: 0 12px 40px rgba(31,35,41,.18);
+  }
+  dialog::backdrop { background: rgba(31,35,41,.45); }
+  dialog h3 { margin: 0 0 6px; font-size: 18px; }
+  dialog p { margin: 0 0 4px; }
+  dialog label { display: block; margin: 14px 0 4px; font-size: 13px; font-weight: 600; }
+  dialog input, dialog textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff;
+    font-family: inherit; font-size: 16px; resize: vertical;
+  }
+  #setMsg { min-height: 1.5em; margin-top: 10px; }
+  #setMsg.err { color: #b3402a; }
+  .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+  .dlg-actions button { min-height: 44px; min-width: 88px; }
   .bar { height: 6px; border-radius: 3px; background: #eef0f3; overflow: hidden; margin-bottom: 8px; max-width: 320px; }
   .bar i { display: block; height: 100%; background: var(--grape); border-radius: 3px; }
   button.del { padding: 4px 12px; font-size: 13px; color: #b3402a; }
@@ -104,6 +120,7 @@
 <header>
   <h1 id="title">📊 말씀 암송 진행 현황</h1>
   <a href="index.html">← 아이 화면으로</a>
+  <button id="openSettings">⚙️ 설정</button>
   <button id="refresh" class="primary">새로고침</button>
 </header>
 
@@ -133,6 +150,27 @@
     <div class="empty" id="empty" hidden>아직 기록이 없어요.</div>
   </div>
 </main>
+
+<!-- 설정 창: 저장하면 구글 시트에 올라가 모든 아이 화면에 적용 -->
+<dialog id="setDlg">
+  <h3>⚙️ 설정</h3>
+  <p class="small">저장하면 모든 아이 화면에 적용됩니다. 아이들은 페이지를 다시 열 때 바뀐 내용을 보게 됩니다.</p>
+  <label for="sYt">영상 링크 (유튜브 · Vimeo)</label>
+  <input id="sYt" placeholder="https://www.youtube.com/watch?v=...">
+  <label for="sToday">영상 아래에 보여 줄 말씀</label>
+  <textarea id="sToday" rows="3"></textarea>
+  <label for="sTodayRef">말씀 장절</label>
+  <input id="sTodayRef" placeholder="마가복음 5장 36절">
+  <label for="sVerses">포도알 — 한 줄에 하나, 줄 수가 포도알 개수</label>
+  <textarea id="sVerses" rows="8"></textarea>
+  <label for="sTitle">암송판 이름 — 바꾸면 스티커 기록이 새로 시작됩니다</label>
+  <input id="sTitle">
+  <p class="small" id="setMsg" role="status"></p>
+  <div class="dlg-actions">
+    <button id="setCancel">닫기</button>
+    <button id="setSave" class="primary">저장</button>
+  </div>
+</dialog>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -247,6 +285,53 @@ async function removeRow(r) {
   } catch (e) { alert('지우지 못했어요: ' + e.message); }
   refresh();
 }
+
+// ---- 설정: 구글 시트에 저장해 모든 아이 화면에 적용 ----
+const DEFAULTS = {
+  title: '말씀 암송 포도송이',
+  yt: 'https://www.youtube.com/watch?v=wIOQv--TfkM',
+  today: '예수께서 그 하는 말을 곁에서 들으시고 회당장에게 이르시되 두려워하지 말고 믿기만 하라 하시고',
+  todayRef: '마가복음 5장 36절',
+  verses: Array.from({ length: 31 }, (_, i) => `1월 ${i + 1}일`)
+};
+const post = body => fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }).then(r => r.json());
+const isVideo = u => /vimeo\.com\/(?:video\/)?\d+/.test(u) || /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)[\w-]{11}/.test(u);
+const setMsg = (t, err) => { $('setMsg').textContent = t; $('setMsg').className = 'small' + (err ? ' err' : ''); };
+
+$('openSettings').onclick = async () => {
+  // 시트에 저장된 설정 → 이 기기에 저장된 설정 → 기본값 순으로 채움
+  let c = { ...DEFAULTS, ...Object.fromEntries(Object.entries(cfg).filter(([k, v]) => k in DEFAULTS && (Array.isArray(v) ? v.length : v))) };
+  setMsg('');
+  $('setDlg').showModal();
+  try { const d = await post({ action: 'getConfig' }); if (d.ok && d.config) c = { ...c, ...d.config }; } catch {}
+  $('sTitle').value = c.title; $('sYt').value = c.yt; $('sToday').value = c.today;
+  $('sTodayRef').value = c.todayRef; $('sVerses').value = c.verses.join('\n');
+};
+$('setCancel').onclick = () => $('setDlg').close();
+$('setSave').onclick = async () => {
+  const config = {
+    title: $('sTitle').value.trim() || DEFAULTS.title,
+    yt: $('sYt').value.trim(),
+    today: $('sToday').value.trim(),
+    todayRef: $('sTodayRef').value.trim(),
+    verses: $('sVerses').value.split('\n').map(v => v.trim()).filter(Boolean)
+  };
+  if (config.yt && !isVideo(config.yt)) return setMsg('영상 링크를 다시 확인해 주세요 (유튜브 · Vimeo)', true);
+  if (!config.verses.length) return setMsg('포도알을 한 줄 이상 넣어 주세요', true);
+  let key = sessionStorage.getItem('grape.adminKey') || prompt('관리자 키를 입력해 주세요');
+  if (!key) return setMsg('관리자 키가 필요해요', true);
+  $('setSave').disabled = true; setMsg('저장하는 중…');
+  try {
+    const d = await post({ action: 'setConfig', key, config });
+    if (!d.ok) throw new Error(d.error === '알 수 없는 요청' ? '구글 시트 스크립트를 새 코드로 다시 배포해야 저장돼요' : d.error);
+    sessionStorage.setItem('grape.adminKey', key);
+    Object.assign(cfg, config); localStorage.setItem('grape.cfg', JSON.stringify(cfg));
+    $('title').textContent = '📊 ' + cfg.title + ' — 진행 현황';
+    setMsg('저장했어요. 아이들 화면은 다시 열 때 바뀝니다.');
+    refresh();
+  } catch (e) { setMsg('저장하지 못했어요: ' + e.message, true); }
+  $('setSave').disabled = false;
+};
 
 $('csv').onclick = () => {
   const esc = v => '"' + String(v).replace(/"/g, '""') + '"';
