@@ -117,14 +117,14 @@
   .panel-head h2 { margin: 0; font-size: 20px; flex: 1; font-weight: normal; }
   .panel-head .btn-ghost { width: 46px; height: 46px; padding: 0; }
   .panel-body {
-    flex: 1; overflow-y: auto; padding: 4px 12px 12px; text-align: center; overscroll-behavior: contain;
+    flex: 1; overflow-y: auto; padding: 12px 12px 12px; text-align: center; overscroll-behavior: contain;
     background: var(--card);
   }
   .panel-foot { padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); text-align: center; }
   .panel-foot button { width: 100%; }
   .hint { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
 
-  .picker { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; }
+  .picker { display: flex; justify-content: center; gap: 6px; padding: 0 12px 10px; flex: none; border-bottom: 1px solid var(--line); }
   .picker button {
     width: 46px; height: 46px; padding: 0; font-size: 24px; background: #fff; border: 1px solid var(--line);
   }
@@ -224,8 +224,9 @@
     <h2 id="panelTitle">포도송이</h2>
     <button class="btn-ghost" id="closePanel" aria-label="스티커판 닫기">✕</button>
   </div>
+  <!-- 스티커 고르는 줄은 스크롤되지 않고 위에 고정 -->
+  <div class="picker" id="picker" role="group" aria-label="스티커 고르기"></div>
   <div class="panel-body">
-    <div class="picker" id="picker" role="group" aria-label="스티커 고르기"></div>
     <div class="bunch" id="bunch"></div>
     <p class="hint">말씀을 외운 날의 포도알을 눌러 스티커를 붙여요</p>
     <div class="done-banner" id="doneBanner" hidden>🎉 포도송이를 다 채웠어요! 참 잘했어요!</div>

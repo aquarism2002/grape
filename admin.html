@@ -54,33 +54,48 @@
   .badge.going { background: var(--grape-pale); color: var(--grape-dark); }
   .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
   .small { color: var(--muted); font-size: 13px; }
+  .bar { height: 6px; border-radius: 3px; background: #eef0f3; overflow: hidden; margin-bottom: 8px; max-width: 320px; }
+  .bar i { display: block; height: 100%; background: var(--grape); border-radius: 3px; }
   button.del { padding: 4px 12px; font-size: 13px; color: #b3402a; }
 
   /* 핸드폰: 표 대신 어린이별 카드 */
   @media (max-width: 640px) {
-    header { padding: 12px 14px; }
-    header h1 { font-size: 19px; min-width: 0; flex-basis: 100%; }
-    main { padding: 14px; }
-    button { min-height: 44px; }
-    .tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
-    .tile { padding: 10px 14px; }
-    .tile .v { font-size: 24px; }
-    .tools input[type="search"] { width: 100%; font-size: 16px; }
+    body { font-size: 15px; }
+    header { padding: 12px 14px; gap: 8px 12px; position: sticky; top: 0; z-index: 5; }
+    header h1 { font-size: 17px; min-width: 0; flex-basis: 100%; }
+    header a { margin-right: auto; font-size: 14px; }
+    main { padding: 12px 14px 32px; }
+    button { min-height: 40px; }
+    .source { font-size: 13px; margin-bottom: 12px; }
+    .tiles { grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .tile { padding: 10px 12px; }
+    .tile .k { font-size: 13px; }
+    .tile .v { font-size: 22px; margin-top: 2px; }
+    .tools { gap: 8px; }
+    .tools input[type="search"] { width: 100%; height: 44px; font-size: 16px; }
+    .tools label { flex-basis: 100%; }
     .tools > span { display: none; }
+    .tools button { flex: 1; }
     .table-wrap { background: none; border: 0; overflow: visible; }
     table, tbody { display: block; min-width: 0; }
     thead { display: none; }
+    /* 카드: 1줄 이름·개수 / 2줄 막대와 포도알 / 3줄 상태·삭제 */
     tr {
-      display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center;
-      background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center;
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
     }
     td, th { padding: 0; border: 0; }
-    td:nth-child(1) { font-size: 18px; font-weight: 600; }
-    td:nth-child(2), td:nth-child(5) { text-align: right; }
+    td:nth-child(1) { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+    td:nth-child(2) { text-align: right; font-weight: 600; color: var(--grape-dark); }
     td:nth-child(3) { grid-column: 1 / -1; }
-    td:nth-child(6) { grid-column: 1 / -1; text-align: right; }
+    td:nth-child(4) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    td:nth-child(5) { display: none; }   /* 최근 변경은 좁은 화면에서 생략 */
+    td:nth-child(6) { text-align: right; }
     td:nth-child(6):empty { display: none; }
-    .dots { max-width: none; }
+    .bar, .dots { max-width: none; }
+    .dots { gap: 2px; }
+    .dot { width: 19px; height: 19px; font-size: 10px; }
+    button.del { min-height: 34px; }
   }
 </style>
 </head>
@@ -200,7 +215,10 @@ function render() {
       d.title = (i + 1) + '. ' + (cfg.verses[i] || '').split('|')[0].trim();
       dots.append(d);
     }
-    dotsTd.append(dots);
+    const bar = document.createElement('div'), fill = document.createElement('i');
+    bar.className = 'bar'; fill.style.width = Math.round(r.count / (r.total || 1) * 100) + '%';
+    bar.append(fill);
+    dotsTd.append(bar, dots);
     const st = document.createElement('td'), b = document.createElement('span'), [cls, label] = status(r);
     b.className = 'badge ' + cls; b.textContent = label; st.append(b);
     if (r.sentAt) { const t = document.createElement('div'); t.className = 'small'; t.textContent = fmt(r.sentAt); st.append(t); }
