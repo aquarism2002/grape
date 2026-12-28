@@ -77,12 +77,13 @@
   .login[hidden] { display: none; }
   .login img { height: 56px; width: auto; }
   .login h2 { margin: 6px 0 0; font-size: 26px; font-weight: 700; }
-  .login form { width: min(100%, 340px); display: grid; gap: 12px; }
+  /* 입력 칸의 기본 폭 때문에 화면 밖으로 밀리지 않게 폭을 고정 */
+  .login form { width: 100%; max-width: 340px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .login input {
-    height: 60px; padding: 0 20px; font-size: 24px; font-weight: 700; text-align: center;
+    width: 100%; min-width: 0; height: 60px; padding: 0 20px; font-size: 24px; font-weight: 700; text-align: center;
     border: 2px solid var(--line); border-radius: 18px; background: #fff;
   }
-  .login button { min-height: 60px; font-size: 22px; box-shadow: none; }
+  .login button { width: 100%; min-height: 60px; font-size: 22px; box-shadow: none; }
   .login button:disabled { opacity: .6; }
   .login p { margin: 0; color: var(--muted); font-size: 15px; min-height: 1.5em; }
   .watch-link { display: block; text-align: center; color: var(--grape); font-size: 15px; margin-top: 10px; padding: 10px; }
