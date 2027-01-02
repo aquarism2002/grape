@@ -17,7 +17,7 @@
   body {
     /* 핸드폰 화면 기준: 한 줄 세로 배치, 큰 화면에서도 핸드폰 폭으로 가운데 정렬 */
     margin: 0 auto; max-width: var(--app-w); min-height: 100dvh; background: var(--bg); color: var(--ink);
-    padding-bottom: calc(118px + env(safe-area-inset-bottom));
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
     -webkit-tap-highlight-color: transparent;
     font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
     font-size: 17px; line-height: 1.5;
@@ -41,6 +41,21 @@
   .btn-green:disabled { background: #e5e8eb; color: #b0b8c1; cursor: not-allowed; }
 
   main { padding: 12px 14px; }
+  /* 달 고르기: 버튼을 누르면 1월 ~ 12월이 아래로 펼쳐짐 */
+  .month-box { margin-bottom: 10px; }
+  .month-btn {
+    width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 16px; background: var(--card); border: 1px solid var(--line); font-size: 19px; font-weight: 700;
+  }
+  .month-btn::after { content: '▾'; color: var(--muted); font-size: 18px; transition: transform .2s; }
+  .month-btn[aria-expanded="true"]::after { transform: rotate(180deg); }
+  .month-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+  .month-list[hidden] { display: none; }
+  .month-list button {
+    min-height: 48px; padding: 6px 0; background: var(--card); border: 1px solid var(--line); font-size: 17px; font-weight: 600;
+  }
+  .month-list button[aria-pressed="true"] { background: var(--grape); border-color: var(--grape); color: #fff; }
+  .bunch-title { margin: 0 0 4px; text-align: center; font-size: 24px; font-weight: 800; }
   .video {
     position: relative; aspect-ratio: 16 / 9; background: #1f2329; border-radius: 16px; overflow: hidden;
     border: 1px solid var(--line);
@@ -87,6 +102,7 @@
   .login button { width: 100%; min-height: 60px; font-size: 22px; box-shadow: none; }
   .login button:disabled { opacity: .6; }
   .login p { margin: 0; color: var(--muted); font-size: 15px; min-height: 1.5em; }
+  .watch-link[hidden] { display: none; }   /* 영상이 없는 달에는 숨김 */
   .watch-link { display: block; text-align: center; color: var(--grape); font-size: 15px; margin-top: 10px; padding: 10px; }
 
   /* 엄지손가락이 닿는 아래쪽 고정 버튼 */
@@ -97,7 +113,6 @@
   }
   .cta button { width: 100%; min-height: 58px; font-size: 22px; box-shadow: none; }
   .cta button:active { transform: scale(.98); box-shadow: none; }
-  .progress-text { color: var(--muted); font-size: 15px; text-align: center; margin-bottom: 8px; }
 
   /* 아래에서 올라오는 스티커판 */
   .scrim {
@@ -132,8 +147,11 @@
 
   /* 포도송이: 보라색 송이 그림(SVG) 위에 흰 동그라미 버튼을 얹음 */
   .bunch { position: relative; margin: 0 auto; }
-  .bunch svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .bunch .bee { position: absolute; font-size: calc(var(--g) * 0.9); pointer-events: none; }
+  .bunch > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* 스티커 그림(stickers.js): 글자 크기에 맞춰 커짐. 예전 이모지 스티커는 글자 그대로 */
+  .sticker { display: grid; place-content: center; line-height: 1; }
+  .sticker svg { display: block; width: 1.3em; height: 1.3em; }
+  .bunch .bee { position: absolute; font-size: calc(var(--g) * 2); line-height: 1; pointer-events: none; }
   .grape {
     position: absolute; width: var(--g); height: var(--g); border-radius: 50%; padding: 0; border: 0;
     background: #fff; color: #a58bbd; font-size: calc(var(--g) * 0.36);
@@ -187,22 +205,25 @@
 </header>
 
 <main>
+  <div class="month-box">
+    <button class="month-btn" id="monthBtn" aria-expanded="false" aria-controls="monthList"></button>
+    <div class="month-list" id="monthList" role="group" aria-label="달 고르기" hidden></div>
+  </div>
   <div class="name-box">
     <span>친구이름</span>
     <b id="nameText"></b>
-    <button class="btn-ghost" id="logout">이름 바꾸기</button>
+    <button class="btn-ghost" id="logout">로그아웃</button>
   </div>
   <div class="video" id="video"></div>
   <a class="watch-link" id="watch" target="_blank" rel="noopener" hidden>영상이 안 나오면 새 창에서 보기 ↗</a>
   <section class="today" id="today" hidden>
-    <div class="label">📖 1단원 암송말씀</div>
+    <div class="label" id="todayLabel">📖 암송말씀</div>
     <div class="text" id="todayText"></div>
     <div class="ref" id="todayRef"></div>
   </section>
 </main>
 
 <div class="cta">
-  <div class="progress-text" id="progressText"></div>
   <button class="btn-main" id="toggle">스티커 붙이기</button>
 </div>
 <div class="scrim" id="scrim"></div>
@@ -225,6 +246,7 @@
   <!-- 스티커 고르는 줄은 스크롤되지 않고 위에 고정 -->
   <div class="picker" id="picker" role="group" aria-label="스티커 고르기"></div>
   <div class="panel-body">
+    <h2 class="bunch-title" id="bunchTitle"></h2>
     <div class="bunch" id="bunch"></div>
     <p class="hint">말씀을 외운 날의 포도알을 눌러 스티커를 붙여요</p>
     <div class="done-banner" id="doneBanner" hidden>🎉 포도송이를 다 채웠어요! 참 잘했어요!</div>
@@ -238,9 +260,10 @@
 
 <div class="toast" id="toast" role="status"></div>
 
+<script src="stickers.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const STICKERS = ['⭐', '❤️', '😊', '🌈', '🐑', '🕊️'];
+const STICKERS = STICKER_IDS;   // 왕관 · 양 · 십자가 · 성경책 · 비둘기 · 하트 (그림은 stickers.js)
 const DEFAULT_CFG = {
   title: '말씀 암송 포도송이',
   yt: 'https://www.youtube.com/watch?v=wIOQv--TfkM',
@@ -272,6 +295,25 @@ if (!cfg.yt && !cfg.today && !cfg.todayRef) Object.assign(cfg, { yt: DEFAULT_CFG
 // 예전에 웹훅 없이 저장된 기기도 구글 시트로 보내도록 기본 주소를 채움
 if (!cfg.hook) cfg.hook = DEFAULT_CFG.hook;
 save('grape.cfg', cfg);   // 선생님 현황 페이지(admin.html)가 같은 설정을 읽음
+// 2027년 1월 ~ 12월: 달마다 영상·말씀·포도알·스티커 기록이 따로 있음.
+// 1월은 예전부터 쓰던 설정(cfg.title · yt · today · verses)과 기록을 그대로 쓰고, 2월부터는 cfg.months['2027-02'] 처럼 따로 둠
+const YEAR = 2027;
+const mKey = m => `${YEAR}-${String(m).padStart(2, '0')}`;
+const monthVerses = m => Array.from({ length: new Date(YEAR, m, 0).getDate() }, (_, i) => `${m}월 ${i + 1}일`);
+function monthCfg(m) {
+  if (m === 1) return { title: cfg.title, yt: cfg.yt, today: cfg.today, todayRef: cfg.todayRef, verses: cfg.verses };
+  const o = (cfg.months || {})[mKey(m)] || {};
+  return { title: `${cfg.title} ${YEAR}년 ${m}월`, yt: o.yt || '', today: o.today || '', todayRef: o.todayRef || '',
+           verses: Array.isArray(o.verses) && o.verses.length ? o.verses.map(String) : monthVerses(m) };
+}
+// 처음 열면 오늘 날짜의 달(2027년이 아니면 가장 가까운 달), 이 탭에서 고른 달이 있으면 그 달
+let month = (() => {
+  const picked = Number(sessionStorage.getItem('grape.month'));
+  if (picked >= 1 && picked <= 12) return picked;
+  const now = new Date(), y = now.getFullYear();
+  return y < YEAR ? 1 : y > YEAR ? 12 : now.getMonth() + 1;
+})();
+let V = monthCfg(month);   // 지금 고른 달의 설정
 let all = load('grape.progress', {});   // { 이름: { stickers: {번호: 이모지}, sentAt } }
 let sticker = STICKERS[0];
 
@@ -279,7 +321,11 @@ const nameEl = $('name');
 let myName = (localStorage.getItem('grape.name') || '').trim();   // 로그인한 아이 이름
 let syncing = false;                                              // 시트에서 기록을 불러오는 중
 const me = () => myName;
-const mine = () => { const m = (all[me()] ??= { stickers: {} }); m.sent ??= {}; return m; };   // sent: 선생님께 보낸 스티커(잠김)
+const mine = () => {
+  const root = (all[me()] ??= { stickers: {} });   // 1월 기록은 예전 자리 그대로, 다른 달은 months 아래에
+  const m = month === 1 ? root : ((root.months ??= {})[mKey(month)] ??= { stickers: {} });
+  m.sent ??= {}; return m;
+};   // sent: 선생님께 보낸 스티커, removed: 보낸 뒤에 뗀 스티커(다시 보내기 전까지)
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -321,12 +367,13 @@ function showBlocked(box, url) {
 
 function renderVideo() {
   const box = $('video'); box.textContent = '';
-  const src = videoSrc(cfg.yt);
-  $('today').hidden = !(cfg.today || cfg.todayRef);
-  $('todayText').textContent = cfg.today || '';
-  $('todayRef').textContent = cfg.todayRef || '';
+  const src = videoSrc(V.yt);
+  $('today').hidden = !(V.today || V.todayRef);
+  $('todayText').textContent = V.today || '';
+  $('todayRef').textContent = V.todayRef || '';
+  $('todayLabel').textContent = `📖 ${month}월 암송말씀`;
   $('watch').hidden = !src;
-  if (src) $('watch').href = pageUrl(cfg.yt);
+  if (src) $('watch').href = pageUrl(V.yt);
   if (!src) {
     const d = document.createElement('div'); d.className = 'empty';
     d.innerHTML = '<b>🎬 아직 영상이 없어요</b><span>선생님이 영상을 준비하고 있어요</span>';
@@ -341,11 +388,11 @@ function renderVideo() {
   box.append(f);
   // Vimeo는 퍼가기가 막혀 있는지 미리 물어보고, 막혀 있으면 버튼으로 바꿈
   if (src.includes('player.vimeo.com')) {
-    const cur = cfg.yt;
+    const cur = V.yt;
     fetch('https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(pageUrl(cur)))
       .then(r => r.ok ? r.json() : { domain_status_code: r.status })
       // domain_status_code 403 = 소유자가 이 사이트에서의 재생을 허용하지 않음
-      .then(d => { if ((d.domain_status_code || 200) >= 400 && cfg.yt === cur) showBlocked(box, pageUrl(cur)); })
+      .then(d => { if ((d.domain_status_code || 200) >= 400 && V.yt === cur) showBlocked(box, pageUrl(cur)); })
       .catch(() => {});
   }
 }
@@ -380,13 +427,14 @@ const LEAF =
   'stroke="#fffdf0" stroke-width="5" fill="none" stroke-linecap="round"/>';
 
 function renderBunch(popIdx) {
-  const n = cfg.verses.length, st = me() ? mine().stickers : {};
+  const n = V.verses.length, st = me() ? mine().stickers : {};
   // 그림 좌표: 포도알 간격 100, 보라색 원 반지름 RP, 흰 동그라미 반지름 RW
   const rowsL = layout(n), D = 100, RP = 62, RW = 42, TOP = 110, DY = 86.6;
   const W = Math.max(...rowsL.map(([w, h]) => h * 50 + (w - 1) * D), 300) + RP * 2;
   const H = TOP + RP * 2 + (rowsL.length - 1) * DY + 6;
   // 화면 폭에 맞추되 흰 동그라미가 64px보다 커지지 않게
   const px = Math.min(Math.min(innerWidth, 480) - 28, 420, 64 * W / (RW * 2));
+  $('bunchTitle').textContent = `${YEAR % 100}년 ${month}월`;
   const bunch = $('bunch'); bunch.textContent = '';
   bunch.style.width = px + 'px'; bunch.style.height = px * H / W + 'px';
   bunch.style.setProperty('--g', RW * 2 * px / W + 'px');
@@ -395,35 +443,36 @@ function renderBunch(popIdx) {
   bunch.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">` + LEAF +
     pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${RP}" fill="#7d3c98"/>`).join('') + '</svg>');
   if (n === 31) bunch.insertAdjacentHTML('beforeend',
-    '<span class="bee" aria-hidden="true" style="left:6%;top:68%">🐝</span>' +
-    '<span class="bee" aria-hidden="true" style="left:30%;top:86%;transform:scale(.7) scaleX(-1)">🐝</span>');
+    '<span class="bee" aria-hidden="true" style="left:1%;top:58%">🐝</span>' +
+    '<span class="bee" aria-hidden="true" style="left:31%;top:80%;font-size:calc(var(--g) * 1.6);transform:scaleX(-1)">🐝</span>');
   const sent = me() ? mine().sent : {};
   pts.forEach(([x, y], idx) => {
-    const b = document.createElement('button'), on = st[idx], isNew = on && !sent[idx];
+    const b = document.createElement('button'), on = st[idx], isNew = on && sent[idx] !== on;
     b.className = 'grape' + (on ? ' on' : '') + (isNew ? ' new' : '') + (idx === popIdx ? ' pop' : '');
-    b.textContent = on || (idx + 1);
+    if (on) b.append(stickerNode(on)); else b.textContent = idx + 1;
     b.style.left = (x - RW) / W * 100 + '%'; b.style.top = (y - RW) / H * 100 + '%';
-    b.setAttribute('aria-label', splitVerse(cfg.verses[idx]).ref + (on ? (isNew ? ' (스티커 붙임, 아직 안 보냄)' : ' (스티커 보냄)') : ''));
+    b.setAttribute('aria-label', splitVerse(V.verses[idx]).ref + (on ? (isNew ? ' (스티커 붙임, 아직 안 보냄)' : ' (스티커 보냄)') : ''));
     b.onclick = () => onGrape(idx);
     bunch.append(b);
   });
   const keys = Object.keys(st).filter(k => k < n);
-  const count = keys.length, fresh = keys.filter(k => !sent[k]).length, done = n > 0 && count === n;
+  // fresh: 새로 붙인 것, changed: 선생님께 보낸 것과 달라진 포도알(새로 붙임 + 보낸 뒤에 뗌)
+  const count = keys.length, fresh = keys.filter(k => sent[k] !== st[k]).length, done = n > 0 && count === n;
+  const changed = fresh + Object.keys(sent).filter(k => k < n && !st[k]).length;
   $('nameText').textContent = me();
-  $('progressText').textContent = me() ? `${me()} 어린이 · 포도알 ${count} / ${n}개` : '이름을 먼저 써 주세요';
-  $('doneBanner').hidden = !(done && fresh === 0);
-  // 새로 붙인 스티커가 하나라도 있으면 바로 보낼 수 있음
-  $('send').disabled = fresh === 0;
+  $('doneBanner').hidden = !(done && changed === 0);
+  // 붙이거나 뗀 것이 하나라도 있으면 바로 보낼 수 있음
+  $('send').disabled = changed === 0;
   $('send').textContent = fresh ? `📮 선생님께 보내기 (${fresh}개)` : '📮 선생님께 보내기';
   const sentAt = me() && mine().sentAt;
-  $('sendHint').textContent = fresh ? '보낸 스티커는 뗄 수 없어요' : sentAt ? `✅ ${sentAt}에 보냈어요` : '스티커를 붙이면 보낼 수 있어요';
+  $('sendHint').textContent = changed ? '' : sentAt ? `✅ ${sentAt}에 보냈어요` : '스티커를 붙이면 보낼 수 있어요';
 }
 
 // 선생님께 보내기: 지금까지 붙인 스티커 전체를 구글 시트에 올림 (그 아이의 줄을 덮어씀)
 async function push() {
-  const m = mine(), n = cfg.verses.length;
+  const m = mine(), n = V.verses.length;
   const res = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain' },
-    body: JSON.stringify({ action: 'save', name: me(), title: cfg.title, total: n,
+    body: JSON.stringify({ action: 'save', name: me(), title: V.title, total: n,
       count: Object.keys(m.stickers).filter(k => k < n).length, stickers: m.stickers,
       sentAt: m.sentAt || '', updatedAt: new Date().toISOString() }) });
   const d = await res.json();
@@ -440,11 +489,13 @@ function onGrape(idx) {
   if (syncing) { toast('잠깐만요, 스티커를 불러오고 있어요'); return; }
   const m = mine();
   if (m.stickers[idx]) {
-    if (m.sent[idx]) { toast('선생님께 보낸 스티커는 뗄 수 없어요 🔒'); return; }
-    delete m.stickers[idx]; touch(); renderBunch();   // 아직 안 보낸 스티커는 다시 누르면 떼어짐
+    // 다시 누르면 떼어짐. 이미 보낸 스티커를 뗀 것은 '보내기'를 눌러야 선생님께 전해짐
+    if (m.sent[idx]) (m.removed ??= {})[idx] = true;
+    delete m.stickers[idx]; touch(); renderBunch();
     return;
   }
   m.stickers[idx] = sticker;
+  if (m.removed) delete m.removed[idx];
   touch();
   renderBunch(idx);
 }
@@ -462,7 +513,7 @@ function celebrate() {
 }
 
 $('send').onclick = async () => {
-  const m = mine(), n = cfg.verses.length, now = new Date().toLocaleString('ko-KR');
+  const m = mine(), n = V.verses.length, now = new Date().toLocaleString('ko-KR');
   const count = Object.keys(m.stickers).filter(k => k < n).length;
   if (cfg.hook) {
     const prev = m.sentAt;
@@ -473,16 +524,16 @@ $('send').onclick = async () => {
     toast('선생님께 보냈어요! 📮');
   } else if (cfg.email) {
     const subject = `[말씀 암송] ${me()} ${count}/${n}`;
-    const body = `${me()} 어린이가 "${cfg.title}" 포도알 ${n}개 중 ${count}개에 스티커를 붙였습니다.\n보낸 시각: ${now}\n\n` +
-                 Object.keys(m.stickers).filter(k => k < n).map(k => splitVerse(cfg.verses[k]).ref).join('\n');
+    const body = `${me()} 어린이가 "${V.title}" 포도알 ${n}개 중 ${count}개에 스티커를 붙였습니다.\n보낸 시각: ${now}\n\n` +
+                 Object.keys(m.stickers).filter(k => k < n).map(k => splitVerse(V.verses[k]).ref).join('\n');
     location.href = `mailto:${encodeURIComponent(cfg.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     toast('메일 창이 열리면 보내기를 눌러 주세요 📮');
   } else {
     toast('보낼 곳이 아직 준비되지 않았어요');
     return;
   }
-  // 보낸 스티커는 잠금
-  m.sent = { ...m.stickers }; m.sentAt = now;
+  // 지금 모습이 선생님께 보낸 모습
+  m.sent = { ...m.stickers }; m.removed = {}; m.sentAt = now;
   save('grape.progress', all); renderBunch();
   if (count === n) celebrate();
 };
@@ -490,7 +541,7 @@ $('send').onclick = async () => {
 // 스티커 고르기
 STICKERS.forEach(s => {
   const b = document.createElement('button');
-  b.textContent = s; b.setAttribute('aria-label', s + ' 스티커'); b.setAttribute('aria-pressed', s === sticker);
+  b.append(stickerNode(s)); b.setAttribute('aria-label', stickerName(s) + ' 스티커'); b.setAttribute('aria-pressed', s === sticker);
   b.onclick = () => { sticker = s; [...$('picker').children].forEach(x => x.setAttribute('aria-pressed', x === b)); };
   $('picker').append(b);
 });
@@ -503,27 +554,32 @@ function askName() {
 }
 
 // 구글 시트에서 이 아이가 보낸 스티커를 불러옴 (다른 기기·브라우저에서도 이어 보기)
+let pullId = 0;
 async function pull() {
   if (!cfg.hook || !me()) return;
-  const who = me();
+  const who = me(), id = ++pullId;   // 불러오는 사이에 이름이나 달을 바꾸면 늦게 온 답은 버림
   syncing = true;
   try {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 10000);
     const res = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, signal: ctl.signal,
-      body: JSON.stringify({ action: 'load', who, title: cfg.title }) });
+      body: JSON.stringify({ action: 'load', who, title: V.title }) });
     clearTimeout(timer);
     const d = await res.json();
-    if (!d.ok || who !== me()) return;
+    if (!d.ok || id !== pullId || who !== me()) return;
     if (d.found) {
       const m = mine(), fromSheet = d.stickers || {};
-      const unsent = Object.fromEntries(Object.entries(m.stickers).filter(([k]) => !m.sent[k] && !fromSheet[k]));
+      // 시트의 기록에, 이 기기에서 아직 안 보낸 변경(새로 붙임 · 보낸 뒤에 뗌)을 얹음
+      const unsent = Object.fromEntries(Object.entries(m.stickers).filter(([k, v]) => m.sent[k] !== v));
+      const removed = Object.keys(m.removed || {}).filter(k => fromSheet[k] && !unsent[k]);
       m.sent = { ...fromSheet };
       m.stickers = { ...fromSheet, ...unsent };
+      for (const k of removed) delete m.stickers[k];
+      m.removed = Object.fromEntries(removed.map(k => [k, true]));
       if (d.sentAt) m.sentAt = d.sentAt;
       save('grape.progress', all);
     }
   } catch { /* 인터넷이 안 되면 이 기기의 기록으로 계속 */ }
-  finally { syncing = false; if (who === me()) renderBunch(); }
+  finally { if (id === pullId) { syncing = false; if (who === me()) renderBunch(); } }
 }
 
 $('loginLogo').src = document.querySelector('header img').src;
@@ -538,7 +594,29 @@ $('loginForm').onsubmit = async e => {
   $('loginBtn').disabled = false; $('login').hidden = true;
   renderBunch();
 };
-$('logout').onclick = () => { myName = ''; localStorage.removeItem('grape.name'); renderBunch(); askName(); };
+$('logout').onclick = () => { myName = ''; pullId++; syncing = false; localStorage.removeItem('grape.name'); renderBunch(); askName(); };
+
+// 달 고르기: 버튼을 누르면 1월 ~ 12월이 펼쳐지고, 달을 누르면 그 달로 바뀌며 접힘
+function showMonths(open) {
+  $('monthList').hidden = !open; $('monthBtn').setAttribute('aria-expanded', open);
+}
+function renderMonthPicker() {
+  $('monthBtn').textContent = `${YEAR}년 ${month}월`;
+  [...$('monthList').children].forEach((b, i) => b.setAttribute('aria-pressed', i + 1 === month));
+}
+for (let m = 1; m <= 12; m++) {
+  const b = document.createElement('button');
+  b.textContent = `${m}월`; b.setAttribute('aria-label', `${YEAR}년 ${m}월`);
+  b.onclick = () => {
+    showMonths(false);
+    if (m === month) return;
+    month = m; sessionStorage.setItem('grape.month', month);
+    renderAll();
+    if (me()) pull();
+  };
+  $('monthList').append(b);
+}
+$('monthBtn').onclick = () => showMonths($('monthList').hidden);
 $('toggle').onclick = () => me() ? document.body.classList.add('open') : askName();
 $('scrim').onclick = () => document.body.classList.remove('open');
 addEventListener('resize', () => renderBunch());
@@ -556,6 +634,7 @@ async function loadConfig() {
     const next = { ...cfg };
     for (const k of CFG_KEYS) if (typeof c[k] === 'string') next[k] = c[k];
     if (Array.isArray(c.verses) && c.verses.length) next.verses = c.verses.map(String);
+    if (c.months && typeof c.months === 'object') next.months = c.months;   // 2월부터의 달별 설정
     if (!next.title) next.title = DEFAULT_CFG.title;
     if (JSON.stringify(next) === JSON.stringify(cfg)) return;
     cfg = next; save('grape.cfg', cfg); renderAll();
@@ -564,6 +643,8 @@ async function loadConfig() {
 }
 
 function renderAll() {
+  V = monthCfg(month);
+  renderMonthPicker();
   document.title = cfg.title;
   renderVideo(); renderBunch();
 }
