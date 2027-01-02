@@ -200,7 +200,7 @@
 <!-- 아이 이름 창: 여기 적힌 이름만 아이 화면에 로그인할 수 있음 -->
 <dialog id="namesDlg">
   <h3>👧 아이 이름</h3>
-  <p class="small">여기에 적힌 이름만 아이 화면에 로그인할 수 있습니다. 비워 두면 누구나 이름을 써서 들어올 수 있습니다.</p>
+  <p class="small">여기에 적힌 이름만 아이 화면에 로그인할 수 있습니다. 비워 두면 아무도 로그인할 수 없습니다.</p>
   <label for="nList">아이 이름 — 한 줄에 하나 (같은 이름은 "김하늘A"처럼 구분해 주세요)</label>
   <textarea id="nList" rows="14" placeholder="김하늘&#10;이바다"></textarea>
   <p class="small" id="nMsg" role="status"></p>
@@ -480,7 +480,7 @@ $('nSave').onclick = async () => {
     sessionStorage.setItem('grape.adminKey', key);
     sheetCfg = config; cfg.names = names; localStorage.setItem('grape.cfg', JSON.stringify(cfg));
     $('nList').value = names.join('\n');
-    nMsg(names.length ? `${names.length}명을 저장했어요. 이 이름으로만 로그인할 수 있습니다.` : '명단을 비웠어요. 이제 누구나 이름을 써서 들어올 수 있습니다.');
+    nMsg(names.length ? `${names.length}명을 저장했어요. 이 이름으로만 로그인할 수 있습니다.` : '명단을 비웠어요. 이름을 등록하기 전에는 아무도 로그인할 수 없습니다.');
   } catch (e) { nMsg('저장하지 못했어요: ' + e.message, true); }
   $('nSave').disabled = false;
 };

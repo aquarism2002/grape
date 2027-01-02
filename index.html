@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>말씀 암송 포도송이</title>
+<title>샘물교회 유치3부 말씀암송</title>
 <style>
   :root {
     /* 흰 카드 + 옅은 회색 바탕 + 얇은 선 + 파란 강조색. --grape 는 화면 강조색(파랑)이고 포도송이 그림은 보라색 그대로 */
@@ -552,9 +552,10 @@ function askName(msg = '') {
   nameEl.value = ''; $('loginMsg').textContent = msg;
   $('login').hidden = false; nameEl.focus();
 }
-// 선생님이 등록한 이름만 로그인할 수 있음. 등록된 이름이 하나도 없으면 누구나 들어올 수 있음
+// 선생님이 등록한 이름만 로그인할 수 있음. 등록된 이름이 하나도 없으면 아무도 들어올 수 없음
 const cleanName = s => String(s ?? '').trim().replace(/\s+/g, ' ').slice(0, 20);
-const allowed = name => !(cfg.names || []).length || cfg.names.includes(name);
+const rosterKnown = () => Array.isArray(cfg.names);   // 명단을 한 번이라도 읽어 온 기기인지
+const allowed = name => rosterKnown() && cfg.names.includes(name);
 const NOT_LISTED = '등록되지 않은 이름이에요. 선생님께 말씀해 주세요 🙏';
 function logout(msg) {
   myName = ''; pullId++; syncing = false; localStorage.removeItem('grape.name'); renderBunch(); askName(msg);
@@ -603,8 +604,12 @@ $('loginForm').onsubmit = async e => {
   const name = cleanName(nameEl.value);
   if (!name) { $('loginMsg').textContent = '이름을 써 주세요 ✏️'; nameEl.focus(); return; }
   $('loginBtn').disabled = true; $('loginMsg').textContent = '이름을 확인하고 있어요…';
-  await loadConfig();   // 선생님이 방금 등록한 이름도 바로 들어올 수 있게 최신 명단을 읽음
-  if (!allowed(name)) { $('loginBtn').disabled = false; $('loginMsg').textContent = NOT_LISTED; nameEl.focus(); return; }
+  const fresh = await loadConfig();   // 선생님이 방금 등록한 이름도 바로 들어올 수 있게 최신 명단을 읽음
+  if (!allowed(name)) {
+    // 명단을 못 읽었고 이 기기에 저장된 명단도 없으면, 이름이 틀린 것이 아니라 확인을 못 한 것
+    $('loginMsg').textContent = fresh || rosterKnown() ? NOT_LISTED : '이름을 확인하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요 📶';
+    $('loginBtn').disabled = false; nameEl.focus(); return;
+  }
   myName = name; localStorage.setItem('grape.name', name);
   $('loginMsg').textContent = '스티커를 불러오고 있어요…';
   nameEl.blur();
@@ -642,37 +647,40 @@ $('closePanel').onclick = () => document.body.classList.remove('open');
 
 // 선생님이 현황 페이지에서 저장한 설정(영상·말씀·포도알)을 구글 시트에서 읽어 옴
 const CFG_KEYS = ['title', 'yt', 'today', 'todayRef'];
+// 시트에서 설정을 읽었으면 true (명단이 최신임), 못 읽었으면 false
 async function loadConfig() {
-  if (!cfg.hook) return;
+  if (!cfg.hook) return false;
   try {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 10000);
     const res = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, signal: ctl.signal,
       body: JSON.stringify({ action: 'getConfig' }) });
     clearTimeout(timer);
-    const d = await res.json(), c = d.ok && d.config;
-    if (!c) return;
+    const d = await res.json();
+    if (!d.ok) return false;
+    const c = d.config && typeof d.config === 'object' ? d.config : {};   // 설정이 아직 없으면 명단도 빈 것
     const next = { ...cfg };
     for (const k of CFG_KEYS) if (typeof c[k] === 'string') next[k] = c[k];
     if (Array.isArray(c.verses) && c.verses.length) next.verses = c.verses.map(String);
     if (c.months && typeof c.months === 'object') next.months = c.months;   // 2월부터의 달별 설정
     next.names = Array.isArray(c.names) ? c.names.map(cleanName).filter(Boolean) : [];   // 로그인할 수 있는 이름
     if (!next.title) next.title = DEFAULT_CFG.title;
-    if (JSON.stringify(next) === JSON.stringify(cfg)) return;
+    if (JSON.stringify(next) === JSON.stringify(cfg)) return true;
     cfg = next; save('grape.cfg', cfg);
-    if (me() && !allowed(me())) return logout(NOT_LISTED);   // 명단에서 빠진 이름은 로그아웃
+    if (me() && !allowed(me())) { logout(NOT_LISTED); return true; }   // 명단에 없는 이름은 로그아웃
     renderAll();
     if (me()) pull();
-  } catch { /* 못 읽으면 이 기기에 저장된 설정으로 계속 */ }
+    return true;
+  } catch { return false; /* 못 읽으면 이 기기에 저장된 설정으로 계속 */ }
 }
 
 function renderAll() {
   V = monthCfg(month);
   renderMonthPicker();
-  document.title = cfg.title;
   renderVideo(); renderBunch();
 }
 renderAll();
-if (me() && !allowed(me())) logout(NOT_LISTED); else if (me()) pull(); else askName();
+// 명단을 아직 한 번도 못 읽은 기기는 loadConfig 가 읽은 뒤에 검사함
+if (me() && rosterKnown() && !allowed(me())) logout(NOT_LISTED); else if (me()) pull(); else askName();
 loadConfig();
 </script>
 </body>
