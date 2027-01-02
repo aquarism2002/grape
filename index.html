@@ -558,8 +558,20 @@ const rosterKnown = () => Array.isArray(cfg.names);   // 명단을 한 번이라
 const allowed = name => rosterKnown() && cfg.names.includes(name);
 const NOT_LISTED = '등록되지 않은 이름이에요. 선생님께 말씀해 주세요 🙏';
 function logout(msg) {
-  myName = ''; pullId++; syncing = false; localStorage.removeItem('grape.name'); renderBunch(); askName(msg);
+  myName = ''; pullId++; syncing = false; localStorage.removeItem('grape.name'); localStorage.removeItem('grape.loginAt');
+  renderBunch(); askName(msg);
 }
+// 로그인한 지 1시간이 지나면 자동으로 로그아웃 (안 보낸 스티커는 이 기기에 남아 다시 로그인하면 보임)
+const SESSION_MS = 60 * 60 * 1000;
+function checkSession() {
+  if (!me()) return;
+  const at = Number(localStorage.getItem('grape.loginAt'));
+  if (!at) return localStorage.setItem('grape.loginAt', Date.now());   // 이 기능이 생기기 전에 로그인한 기기는 지금부터 1시간
+  if (Date.now() - at >= SESSION_MS) logout('1시간이 지나 로그아웃됐어요. 이름을 다시 써 주세요 😊');
+}
+setInterval(checkSession, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSession(); });
+addEventListener('pageshow', checkSession);
 
 // 구글 시트에서 이 아이가 보낸 스티커를 불러옴 (다른 기기·브라우저에서도 이어 보기)
 let pullId = 0;
@@ -610,7 +622,7 @@ $('loginForm').onsubmit = async e => {
     $('loginMsg').textContent = fresh || rosterKnown() ? NOT_LISTED : '이름을 확인하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요 📶';
     $('loginBtn').disabled = false; nameEl.focus(); return;
   }
-  myName = name; localStorage.setItem('grape.name', name);
+  myName = name; localStorage.setItem('grape.name', name); localStorage.setItem('grape.loginAt', Date.now());
   $('loginMsg').textContent = '스티커를 불러오고 있어요…';
   nameEl.blur();
   await pull();
@@ -680,7 +692,8 @@ function renderAll() {
 }
 renderAll();
 // 명단을 아직 한 번도 못 읽은 기기는 loadConfig 가 읽은 뒤에 검사함
-if (me() && rosterKnown() && !allowed(me())) logout(NOT_LISTED); else if (me()) pull(); else askName();
+checkSession();
+if (me() && rosterKnown() && !allowed(me())) logout(NOT_LISTED); else if (me()) pull(); else if ($('login').hidden) askName();
 loadConfig();
 </script>
 </body>
