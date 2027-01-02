@@ -78,7 +78,7 @@
     font-family: inherit; font-size: 16px; resize: vertical;
   }
   #setMsg { min-height: 1.5em; margin-top: 10px; }
-  #setMsg.err { color: #b3402a; }
+  #setMsg.err, #nMsg.err { color: #b3402a; }
   /* 저장·닫기 버튼은 내용이 길어도 패널 아래에 붙어 있음 */
   .dlg-actions {
     display: flex; gap: 8px; justify-content: flex-end; margin: 8px -20px 0; padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
@@ -140,6 +140,7 @@
 
 <header>
   <h1 id="title">2027년 유치부 암송 현황-선생님 페이지</h1>
+  <button id="openNames">👧 아이 이름</button>
   <button id="openSettings">⚙️ 설정</button>
   <button id="refresh" class="primary">새로고침</button>
 </header>
@@ -161,6 +162,7 @@
     <span style="flex:1"></span>
     <button id="keyBtn" hidden>관리자 키 바꾸기</button>
     <button id="csv">CSV 내려받기</button>
+    <button id="wipe" class="del" hidden>모든 기록 삭제</button>
   </div>
 
   <div class="table-wrap">
@@ -192,6 +194,19 @@
   <div class="dlg-actions">
     <button id="setCancel">닫기</button>
     <button id="setSave" class="primary">저장</button>
+  </div>
+</dialog>
+
+<!-- 아이 이름 창: 여기 적힌 이름만 아이 화면에 로그인할 수 있음 -->
+<dialog id="namesDlg">
+  <h3>👧 아이 이름</h3>
+  <p class="small">여기에 적힌 이름만 아이 화면에 로그인할 수 있습니다. 비워 두면 누구나 이름을 써서 들어올 수 있습니다.</p>
+  <label for="nList">아이 이름 — 한 줄에 하나 (같은 이름은 "김하늘A"처럼 구분해 주세요)</label>
+  <textarea id="nList" rows="14" placeholder="김하늘&#10;이바다"></textarea>
+  <p class="small" id="nMsg" role="status"></p>
+  <div class="dlg-actions">
+    <button id="nCancel">닫기</button>
+    <button id="nSave" class="primary">저장</button>
   </div>
 </dialog>
 
@@ -250,7 +265,7 @@ async function serverRows() {
 
 async function refresh() {
   const src = $('source'); src.className = 'source';
-  $('keyBtn').hidden = !cfg.hook;
+  $('keyBtn').hidden = !cfg.hook; $('wipe').hidden = true;
   if (cfg.hook) {
     src.textContent = '구글 시트에서 불러오는 중…';
     try {
@@ -264,6 +279,7 @@ async function refresh() {
     rows = localRows(); fromSheet = false;
     src.textContent = '이 기기(브라우저)에 저장된 기록만 보입니다. 다른 기기의 기록까지 모으려면 아이 화면 ⚙️ 설정에 웹훅 주소를 넣어 주세요.';
   }
+  $('wipe').hidden = !(fromSheet && rows.length);
   render();
 }
 
@@ -331,6 +347,27 @@ async function removeRow(r) {
   refresh();
 }
 
+// 구글 시트의 모든 기록(모든 아이 · 모든 달)을 지움. 설정과 아이 이름 명단은 그대로 둠
+$('wipe').onclick = async () => {
+  const n = rows.length;
+  if (!fromSheet || !n || !confirm(`구글 시트의 기록 ${n}건(모든 아이 · 모든 달)을 전부 지울까요?\n되돌릴 수 없어요.`)) return;
+  if (!confirm('정말 전부 지울까요? 아이들이 보낸 스티커가 모두 사라집니다.')) return;
+  const key = sessionStorage.getItem('grape.adminKey'), src = $('source');
+  $('wipe').disabled = true;
+  let done = 0, failed = 0;
+  for (const r of [...rows]) {
+    src.className = 'source'; src.textContent = `기록을 지우는 중… ${done + failed + 1} / ${n}`;
+    try {
+      const d = await post({ action: 'delete', key, who: r.name, title: r.title });
+      if (!d.ok) throw new Error(d.error);
+      done++;
+    } catch { failed++; }
+  }
+  $('wipe').disabled = false;
+  await refresh();
+  alert(failed ? `${done}건을 지웠고 ${failed}건은 지우지 못했어요. 다시 눌러 주세요.` : `${done}건을 모두 지웠어요.`);
+};
+
 // ---- 설정: 구글 시트에 저장해 모든 아이 화면에 적용 ----
 const DEFAULTS = {
   title: '말씀 암송 포도송이',
@@ -366,7 +403,7 @@ const checkFields = f => f.yt && !isVideo(f.yt) ? '영상 링크를 다시 확�
 
 $('openSettings').onclick = async () => {
   // 시트에 저장된 설정 → 이 기기에 저장된 설정 → 기본값 순으로 채움
-  let c = { ...DEFAULTS, ...Object.fromEntries(Object.entries(cfg).filter(([k, v]) => k in DEFAULTS && (Array.isArray(v) ? v.length : v))), months: cfg.months };
+  let c = { ...DEFAULTS, ...Object.fromEntries(Object.entries(cfg).filter(([k, v]) => k in DEFAULTS && (Array.isArray(v) ? v.length : v))), months: cfg.months, names: cfg.names };
   setMsg('');
   $('setDlg').showModal();
   try { const d = await post({ action: 'getConfig' }); if (d.ok && d.config) c = { ...c, ...d.config }; } catch {}
@@ -385,7 +422,8 @@ $('setSave').onclick = async () => {
   if (!editing) return;
   const err = checkFields(readFields());
   if (err) return setMsg(err, true);
-  const config = { title: editing.title, yt: editing.yt, today: editing.today, todayRef: editing.todayRef, verses: editing.verses, months: editing.months };
+  const config = { title: editing.title, yt: editing.yt, today: editing.today, todayRef: editing.todayRef, verses: editing.verses, months: editing.months,
+                   names: Array.isArray(editing.names) ? editing.names : [] };   // 아이 이름 명단은 그대로 유지
   let key = sessionStorage.getItem('grape.adminKey') || prompt('관리자 키를 입력해 주세요');
   if (!key) return setMsg('관리자 키가 필요해요', true);
   $('setSave').disabled = true; setMsg('저장하는 중…');
@@ -408,6 +446,45 @@ $('csv').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = month ? `말씀암송_진행현황_${YEAR}년${month}월.csv` : '말씀암송_진행현황.csv'; a.click();
   URL.revokeObjectURL(a.href);
 };
+// ---- 아이 이름: 로그인할 수 있는 이름 명단 (설정과 같은 칸에 names 로 저장) ----
+const cleanName = s => String(s ?? '').trim().replace(/\s+/g, ' ').slice(0, 20);
+const nMsg = (t, err) => { $('nMsg').textContent = t; $('nMsg').className = 'small' + (err ? ' err' : ''); };
+let sheetCfg = null;   // 창을 열 때 시트에서 읽은 설정. 못 읽으면 저장하지 않음(다른 설정을 덮어쓰지 않도록)
+$('openNames').onclick = async () => {
+  sheetCfg = null; $('nList').value = ''; $('nList').disabled = $('nSave').disabled = true;
+  nMsg('불러오는 중…');
+  $('namesDlg').showModal();
+  try {
+    const d = await post({ action: 'getConfig' });
+    if (!d.ok) throw new Error(d.error || '불러오지 못했어요');
+    sheetCfg = d.config && typeof d.config === 'object' ? d.config : {};
+    $('nList').value = (Array.isArray(sheetCfg.names) ? sheetCfg.names : []).join('\n');
+    $('nList').disabled = $('nSave').disabled = false; nMsg('');
+  } catch (e) { nMsg('명단을 불러오지 못했어요: ' + e.message, true); }
+};
+$('nCancel').onclick = () => $('namesDlg').close();
+$('nSave').onclick = async () => {
+  if (!sheetCfg) return;
+  const names = [...new Set($('nList').value.split('\n').map(cleanName).filter(Boolean))];
+  let key = sessionStorage.getItem('grape.adminKey') || prompt('관리자 키를 입력해 주세요');
+  if (!key) return nMsg('관리자 키가 필요해요', true);
+  $('nSave').disabled = true; nMsg('저장하는 중…');
+  try {
+    // 시트에 아직 설정이 없으면 지금 쓰는 설정을 함께 올림
+    const base = Object.keys(sheetCfg).length ? sheetCfg
+      : { title: cfg.title || DEFAULTS.title, yt: cfg.yt ?? DEFAULTS.yt, today: cfg.today ?? DEFAULTS.today,
+          todayRef: cfg.todayRef ?? DEFAULTS.todayRef, verses: cfg.verses.length ? cfg.verses : DEFAULTS.verses, months: cfg.months || {} };
+    const config = { ...base, names };
+    const d = await post({ action: 'setConfig', key, config });
+    if (!d.ok) throw new Error(d.error);
+    sessionStorage.setItem('grape.adminKey', key);
+    sheetCfg = config; cfg.names = names; localStorage.setItem('grape.cfg', JSON.stringify(cfg));
+    $('nList').value = names.join('\n');
+    nMsg(names.length ? `${names.length}명을 저장했어요. 이 이름으로만 로그인할 수 있습니다.` : '명단을 비웠어요. 이제 누구나 이름을 써서 들어올 수 있습니다.');
+  } catch (e) { nMsg('저장하지 못했어요: ' + e.message, true); }
+  $('nSave').disabled = false;
+};
+
 $('keyBtn').onclick = () => { sessionStorage.removeItem('grape.adminKey'); refresh(); };
 $('refresh').onclick = refresh;
 // 달 고르기
